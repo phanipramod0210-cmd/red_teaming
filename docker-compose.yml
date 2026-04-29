@@ -1,0 +1,40 @@
+version: "3.9"
+services:
+  red-team-api:
+    build: { context: ., dockerfile: docker/Dockerfile }
+    container_name: red-team-api
+    restart: unless-stopped
+    ports: ["8002:8000"]
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://rt_user:rt_pass@postgres:5432/redteam_db
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - LLM_MODEL=claude-3-5-sonnet-20241022
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes: ["./logs:/app/logs"]
+    networks: [rt-network]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: rt-postgres
+    environment: { POSTGRES_USER: rt_user, POSTGRES_PASSWORD: rt_pass, POSTGRES_DB: redteam_db }
+    ports: ["5434:5432"]
+    volumes: [postgres_data:/var/lib/postgresql/data]
+    networks: [rt-network]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rt_user -d redteam_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
+networks:
+  rt-network:
+    driver: bridge
